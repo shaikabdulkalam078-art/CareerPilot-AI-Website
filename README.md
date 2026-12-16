@@ -1,16 +1,40 @@
-# React + Vite
+# CareerPilot AI
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+CareerPilot AI is a React dashboard that sends a selected PDF resume to the configured n8n workflow and displays the returned analysis in the existing workspace.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+## Resume analysis workflow
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The upload form accepts PDF files up to 10 MB. Resume analysis stays disabled until the site administrator configures the n8n production webhook. Set `VITE_RESUME_WEBHOOK_URL` in the deployment environment (or in a local `.env.local` file) to the webhook URL, then restart the dev server or rebuild/redeploy the site. The app sends a `POST` request as `FormData`, with the PDF under the exact field name `resume`. The browser sets the multipart content type automatically.
 
-## Expanding the Oxlint configuration
+To connect the app to n8n:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+1. Start the workflow with a **Webhook** node configured for `POST`.
+2. Accept the uploaded PDF from the `resume` form-data field. The binary file is available to downstream nodes as `resume`; pass it through your PDF extraction step and existing Gemini analysis/agent nodes.
+3. Configure the Webhook node to respond using a **Respond to Webhook** node. Add and connect that node after the analysis steps, and return JSON with fields such as `resume_score`, `technical_skills`, `missing_skills`, `job_recommendations`, `learning_resources`, `career_roadmap`, and `resume_improvements`. If the Respond to Webhook node is missing, n8n returns a 500 error.
+4. Activate the workflow and configure its production webhook URL as `VITE_RESUME_WEBHOOK_URL`. The webhook must allow requests from the deployed site origin (CORS).
+
+Keep Gemini/API credentials in n8n, not in `VITE_*` variables, because Vite embeds those variables in public browser code. Protect the webhook using an access-control approach suitable for your deployment. Do not send real resumes until you have tested the flow with a sample PDF and verified the returned analysis.
+
+The app renders the actual webhook response. JSON responses are mapped into Resume Analysis, Technical Skills, Missing Skills, Job Recommendations, Learning Resources, Career Roadmap, and Resume Improvements using common field names such as `resume_score`, `technical_skills`, `missing_skills`, `job_recommendations`, `learning_resources`, `career_roadmap`, and `resume_improvements`. Nested n8n `data`, `result`, `output`, `response`, or `analysis` wrappers are supported. Any links returned in the response are displayed as links.
+
+If n8n returns a Markdown report instead of structured JSON, recognized headings such as **Technical Skills**, **Missing Skills**, **Suitable Job Roles**, **Learning Resources**, **Career Roadmap**, and **Resume Improvements** are separated into their matching sidebar sections.
+
+For best results, configure the workflow to return structured JSON with separate fields for each analysis section. Unrecognized fields remain available in the complete response shown under Resume Analysis. The app does not create local or fallback analysis results.
+
+The webhook must be reachable from the deployed site and allow browser requests from the site's origin (CORS). If the request fails, the page displays the webhook/network error so its configuration can be checked. The “n8n workflow configured” indicator means a webhook URL is present in the site configuration; it does not confirm that the n8n workflow is currently reachable or active.
+
+## Verify
+
+```sh
+npm run lint
+npm run build
+```
+
+For an end-to-end check, upload a small test PDF, click **Analyze Resume**, and verify the browser request is a `POST` with a multipart `resume` field. Confirm the returned score, skills, recommendations, learning links, roadmap, and improvement suggestions appear in their sidebar sections. Also test an unavailable webhook or rejected file to confirm the error states.
