@@ -5,7 +5,7 @@ import {
   Route, Settings, Bell, Search, Upload, Sparkles,
   TrendingUp, CheckCircle2, Menu, X, ArrowRight,
   GraduationCap, Zap, Clock, AlertCircle, ExternalLink,
-  MessageCircle, Send
+  MessageCircle, Send, Moon, Sun
 } from 'lucide-react';
 import ResumeMatcher from './ResumeMatcher';
 import './App.css';
@@ -428,7 +428,9 @@ function ValueView({ value }) {
 function App() {
   const [active, setActive] = useState('Overview');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [darkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(
+    () => localStorage.getItem('careerpilot_theme') === 'dark',
+  );
   const [splashVisible, setSplashVisible] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -448,6 +450,10 @@ function App() {
     }, 2600);
     return () => window.clearTimeout(timer);
   }, [splashVisible]);
+
+  useEffect(() => {
+    localStorage.setItem('careerpilot_theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
 
   const navigation = [
     { name: 'Overview', icon: LayoutDashboard },
@@ -657,6 +663,18 @@ function App() {
           </div>
 
           <div className="top-actions">
+            <button
+              className="theme-switch"
+              type="button"
+              role="switch"
+              aria-checked={darkMode}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => setDarkMode(value => !value)}
+            >
+              <Sun size={13} className="theme-switch-sun" />
+              <span className="theme-switch-thumb" />
+              <Moon size={13} className="theme-switch-moon" />
+            </button>
             <button className="icon-button">
               <Bell />
             </button>
