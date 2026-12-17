@@ -267,21 +267,13 @@ footer{text-align:center;color:#a0a1ad;font-size:10px;margin:35px 0 5px}
 .login-status{padding:10px;border-radius:9px;background:#f1f5f9;color:#475569;font-size:12px;line-height:1.5}
 
 .career-splash{position:fixed;inset:0;z-index:200;background:radial-gradient(circle at 50% 42%,#eef2ff 0,#fff 32%,#f8fafc 68%);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:splashExit .55s ease 2.05s forwards}
-.career-splash .brand-lockup{transform:scale(2.15);animation:splashLogo 1.35s cubic-bezier(.2,.8,.2,1) both,splashDance 1.15s cubic-bezier(.2,.8,.2,1) 1.35s both}
+.career-splash .brand-lockup{transform:scale(2.15);animation:splashLogo 1.35s cubic-bezier(.2,.8,.2,1) both}
 .career-splash .brand-name{display:none}
 .splash-rings{position:relative;width:110px;height:110px;display:grid;place-items:center}.splash-rings .brand-symbol{width:90px;height:90px}
 .splash-orbit{position:absolute;inset:-12px;border:1px solid rgba(124,58,237,.22);border-radius:50%;animation:splashOrbit 1.8s ease-out both}
 .splash-name{font-family:Outfit,sans-serif;font-size:30px;font-weight:800;color:#172554;opacity:0;animation:splashText .7s ease .75s forwards}.splash-name span{color:#7c3aed}
 .career-splash p{color:#64748b;font-size:11px;letter-spacing:3px;text-transform:uppercase;margin-top:8px;opacity:0;animation:splashText .7s ease 1s forwards}
 @keyframes splashLogo{0%{opacity:0;transform:scale(.35) rotate(-12deg)}55%{opacity:1;transform:scale(2.35) rotate(2deg)}100%{transform:scale(2.15) rotate(0)}}
-@keyframes splashDance{
-  0%{transform:scale(2.15) translateY(0) rotate(0)}
-  18%{transform:scale(2.15) translateY(-18px) rotate(-7deg)}
-  36%{transform:scale(2.15) translateY(0) rotate(7deg)}
-  54%{transform:scale(2.28) translateY(-10px) rotate(-4deg)}
-  72%{transform:scale(2.15) translateY(0) rotate(4deg)}
-  100%{transform:scale(2.15) translateY(0) rotate(0)}
-}
 @keyframes splashOrbit{0%{opacity:0;transform:scale(.55) rotate(-90deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes splashText{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes splashExit{to{opacity:0;visibility:hidden}}
