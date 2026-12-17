@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, FileText, Target, Briefcase, BookOpen,
   Route, Settings, Bell, Search, Upload, Sparkles,
@@ -432,8 +432,11 @@ function App() {
   const [landingPage, setLandingPage] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
-  const [loginMethod, setLoginMethod] = useState('email');
+  const [splashVisible, setSplashVisible] = useState(() => sessionStorage.getItem('careerpilot_splash_seen') !== 'true');
+  const [authStep, setAuthStep] = useState('phone');
   const [loginValue, setLoginValue] = useState('');
+  const [otpValue, setOtpValue] = useState('');
+  const [passwordValue, setPasswordValue] = useState('');
   const [loginStatus, setLoginStatus] = useState('');
   const [pageShake, setPageShake] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -446,6 +449,16 @@ function App() {
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState('');
   const [analysisResult, setAnalysisResult] = useState(null);
+
+  useEffect(() => {
+    if (!splashVisible) return undefined;
+    const timer = window.setTimeout(() => {
+      setSplashVisible(false);
+      sessionStorage.setItem('careerpilot_splash_seen', 'true');
+      setLoginOpen(true);
+    }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [splashVisible]);
 
   const navigation = [
     { name: 'Overview', icon: LayoutDashboard },
@@ -485,18 +498,61 @@ function App() {
   const sendLoginOtp = async event => {
     event.preventDefault();
     if (!loginValue.trim()) {
-      setLoginStatus(`Enter a valid ${loginMethod === 'email' ? 'Gmail address' : 'phone number'}.`);
+      setLoginStatus('Enter a valid phone number.');
       return;
     }
     setLoginStatus('Sending secure login code…');
     try {
-      const result = loginMethod === 'email'
-        ? await supabase.auth.signInWithOtp({ email: loginValue.trim() })
-        : await supabase.auth.signInWithOtp({ phone: loginValue.trim() });
+      const result = await supabase.auth.signInWithOtp({ phone: loginValue.trim() });
       if (result.error) throw result.error;
-      setLoginStatus('Check your email or phone for the login code.');
+      setAuthStep('otp');
+      setLoginStatus('Enter the one-time code sent to your phone.');
     } catch (error) {
       setLoginStatus(error instanceof Error ? error.message : 'Unable to start login.');
+    }
+  };
+
+  const verifyLoginOtp = async event => {
+    event.preventDefault();
+    if (!otpValue.trim()) {
+      setLoginStatus('Enter the OTP sent to your phone.');
+      return;
+    }
+    setLoginStatus('Verifying phone number…');
+    try {
+      const result = await supabase.auth.verifyOtp({
+        phone: loginValue.trim(),
+        token: otpValue.trim(),
+        type: 'sms',
+      });
+      if (result.error) throw result.error;
+      setLoginValue('');
+      setOtpValue('');
+      setAuthStep('gmail');
+      setLoginStatus('Phone verified. Continue with your Gmail account.');
+    } catch (error) {
+      setLoginStatus(error instanceof Error ? error.message : 'Unable to verify OTP.');
+    }
+  };
+
+  const signInWithGmail = async event => {
+    event.preventDefault();
+    if (!loginValue.includes('@') || !passwordValue) {
+      setLoginStatus('Enter a Gmail address and password.');
+      return;
+    }
+    setLoginStatus('Signing in…');
+    try {
+      const result = await supabase.auth.signInWithPassword({
+        email: loginValue.trim(),
+        password: passwordValue,
+      });
+      if (result.error) throw result.error;
+      setLoginOpen(false);
+      setLandingPage(false);
+      setLoginStatus('');
+    } catch (error) {
+      setLoginStatus(error instanceof Error ? error.message : 'Unable to sign in.');
     }
   };
 
@@ -594,6 +650,13 @@ function App() {
   if (landingPage) {
     return (
       <div className={`landing-page ${pageShake ? 'page-shake' : ''}`} onPointerDown={triggerPageShake}>
+        {splashVisible && (
+          <div className="career-splash" aria-label="CareerPilot AI">
+            <div className="splash-rings"><Brand /><div className="splash-orbit" /></div>
+            <div className="splash-name">CareerPilot <span>AI</span></div>
+            <p>Prepare. Match. Grow.</p>
+          </div>
+        )}
         <header className="landing-nav">
           <Brand />
           <nav aria-label="Main navigation">
@@ -606,7 +669,7 @@ function App() {
             <button className="theme-toggle" aria-label="Toggle color mode" onClick={() => setDarkMode(value => !value)}>
               {darkMode ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <button className="login-button" onClick={() => setLoginOpen(true)}>Login</button>
+            <button className="login-button" onClick={() => { setAuthStep('phone'); setLoginStatus(''); setLoginOpen(true); }}>Login</button>
           </div>
         </header>
 
@@ -649,23 +712,44 @@ function App() {
         <section className="landing-info" id="about"><h2>Built for career momentum</h2><p>CareerPilot AI combines resume analysis, placement preparation and continuous learning in one modern workspace.</p></section>
         {loginOpen && (
           <div className="login-overlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && setLoginOpen(false)}>
-            <form className="login-modal" onSubmit={sendLoginOtp}>
+            <form className="login-modal" onSubmit={authStep === 'phone' ? sendLoginOtp : authStep === 'otp' ? verifyLoginOtp : signInWithGmail}>
               <button type="button" className="login-close" aria-label="Close login" onClick={() => setLoginOpen(false)}><X /></button>
               <Brand />
-              <h2>Welcome back</h2>
-              <p>Continue securely with a one-time login code.</p>
-              <div className="login-tabs">
-                <button type="button" className={loginMethod === 'email' ? 'active' : ''} onClick={() => { setLoginMethod('email'); setLoginStatus(''); }}>Gmail</button>
-                <button type="button" className={loginMethod === 'phone' ? 'active' : ''} onClick={() => { setLoginMethod('phone'); setLoginStatus(''); }}>Phone</button>
+              <div className="auth-progress" aria-label={`Login step ${authStep === 'phone' ? 1 : authStep === 'otp' ? 2 : 3} of 3`}>
+                <i className={authStep === 'phone' || authStep === 'otp' || authStep === 'gmail' ? 'active' : ''} />
+                <i className={authStep === 'otp' || authStep === 'gmail' ? 'active' : ''} />
+                <i className={authStep === 'gmail' ? 'active' : ''} />
               </div>
-              <label>{loginMethod === 'email' ? 'Gmail address' : 'Phone number'}</label>
-              <input
-                type={loginMethod === 'email' ? 'email' : 'tel'}
-                value={loginValue}
-                onChange={event => setLoginValue(event.target.value)}
-                placeholder={loginMethod === 'email' ? 'you@gmail.com' : '+1 555 000 0000'}
-              />
-              <button className="login-submit" type="submit">Send login code <ArrowRight /></button>
+              {authStep === 'phone' && (
+                <>
+                  <h2>Verify your phone</h2>
+                  <p>We’ll send a secure one-time code to continue.</p>
+                  <label>Phone number</label>
+                  <input type="tel" value={loginValue} onChange={event => setLoginValue(event.target.value)} placeholder="+91 98765 43210" />
+                  <button className="login-submit" type="submit">Send OTP <ArrowRight /></button>
+                </>
+              )}
+              {authStep === 'otp' && (
+                <>
+                  <h2>Enter OTP</h2>
+                  <p>Check the verification code sent to {loginValue || 'your phone'}.</p>
+                  <label>One-time password</label>
+                  <input className="otp-input" inputMode="numeric" autoComplete="one-time-code" value={otpValue} onChange={event => setOtpValue(event.target.value)} placeholder="6-digit code" />
+                  <button className="login-submit" type="submit">Verify phone <ArrowRight /></button>
+                  <button type="button" className="auth-back" onClick={() => { setAuthStep('phone'); setLoginStatus(''); }}>Change phone number</button>
+                </>
+              )}
+              {authStep === 'gmail' && (
+                <>
+                  <h2>Continue with Gmail</h2>
+                  <p>Finish sign-in with your Gmail address and password.</p>
+                  <label>Gmail address</label>
+                  <input type="email" value={loginValue} onChange={event => setLoginValue(event.target.value)} placeholder="you@gmail.com" />
+                  <label>Password</label>
+                  <input type="password" value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
+                  <button className="login-submit" type="submit">Sign in <ArrowRight /></button>
+                </>
+              )}
               {loginStatus && <div className="login-status">{loginStatus}</div>}
             </form>
           </div>
