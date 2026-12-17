@@ -38,3 +38,17 @@ npm run build
 ```
 
 For an end-to-end check, upload a small test PDF, click **Analyze Resume**, and verify the browser request is a `POST` with a multipart `resume` field. Confirm the returned score, skills, recommendations, learning links, roadmap, and improvement suggestions appear in their sidebar sections. Also test an unavailable webhook or rejected file to confirm the error states.
+
+## Resume vs Job Description matcher
+
+The matcher is a separate feature and does not reuse the existing resume webhook unless that workflow is explicitly updated to support both documents. Configure a separate active n8n webhook:
+
+```text
+VITE_MATCH_WEBHOOK_URL=http://localhost:5678/webhook/careerpilot-resume-jd
+```
+
+The browser sends `multipart/form-data` fields named `resume`, `job_description` (when a JD PDF is uploaded), and `job_description_text` (when JD text is pasted). Extract both PDFs in n8n, compare only evidence present in the resume against requirements in the JD, and respond through a Respond to Webhook node. A structured JSON response is recommended. The app also supports nested `data`, `result`, `output`, `response`, or `analysis` wrappers.
+
+Suggested top-level fields include `overall_match_score`, `technical_skills_match`, `experience_match`, `education_match`, `job_requirements_match`, `matched_skills`, `missing_skills`, `partially_matched_skills`, `additional_skills`, `candidate_summary`, `job_description_summary`, `experience_comparison`, `education_comparison`, `learning_roadmap`, `resume_improvements`, and `missing_keywords`.
+
+The existing resume workflow should not be repointed or modified to perform matching without adding and testing a separate two-document branch. The local resume webhook was not reachable during implementation, and no matcher webhook URL or active matcher workflow export was present. Actual upload/backend testing therefore requires n8n to be running and `VITE_MATCH_WEBHOOK_URL` to be configured.

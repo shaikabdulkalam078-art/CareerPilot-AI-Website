@@ -4,9 +4,34 @@ import {
   LayoutDashboard, FileText, Target, Briefcase, BookOpen,
   Route, Settings, Bell, Search, Upload, Sparkles,
   TrendingUp, CheckCircle2, Menu, X, ArrowRight,
-  GraduationCap, Zap, Clock, AlertCircle, ExternalLink
+  GraduationCap, Zap, Clock, AlertCircle, ExternalLink,
+  Moon, Sun, MessageCircle, Send
 } from 'lucide-react';
+import ResumeMatcher from './ResumeMatcher';
+import { supabase } from './supabaseClient';
 import './App.css';
+
+function Brand({ compact = false }) {
+  return (
+    <div className={`brand-lockup ${compact ? 'compact' : ''}`} aria-label="CareerPilot AI">
+      <svg className="brand-symbol" viewBox="0 0 48 48" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandGradient" x1="5" y1="43" x2="43" y2="5">
+            <stop stopColor="#22d3ee" />
+            <stop offset=".48" stopColor="#7c3aed" />
+            <stop offset="1" stopColor="#172554" />
+          </linearGradient>
+        </defs>
+        <circle cx="24" cy="24" r="20" fill="none" stroke="url(#brandGradient)" strokeWidth="3" />
+        <path d="M24 8v5M24 35v5M8 24h5M35 24h5" stroke="#22d3ee" strokeWidth="2" strokeLinecap="round" />
+        <path d="M29.5 18.5L24.8 24l-4.3-2.8-5 5.1 4.8 4.8 5-5 4.2-2.7 5.5-5.2z" fill="url(#brandGradient)" />
+        <path d="M29 18l8-8m0 0v6m0-6h-6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="37" cy="10" r="2" fill="#67e8f9" />
+      </svg>
+      <div className="brand-name">CareerPilot <span>AI</span></div>
+    </div>
+  );
+}
 
 const RESUME_WEBHOOK_URL = import.meta.env.VITE_RESUME_WEBHOOK_URL?.trim() || '';
 const workflowConfigured = Boolean(RESUME_WEBHOOK_URL);
@@ -404,6 +429,18 @@ function ValueView({ value }) {
 function App() {
   const [active, setActive] = useState('Overview');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [landingPage, setLandingPage] = useState(true);
+  const [darkMode, setDarkMode] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginMethod, setLoginMethod] = useState('email');
+  const [loginValue, setLoginValue] = useState('');
+  const [loginStatus, setLoginStatus] = useState('');
+  const [pageShake, setPageShake] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [chatMessages, setChatMessages] = useState([
+    { role: 'assistant', text: 'Hi! I can help you navigate CareerPilot. Ask a suggested question below.' },
+  ]);
   const [file, setFile] = useState(null);
   const [uploadMessage, setUploadMessage] = useState('');
   const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -412,6 +449,7 @@ function App() {
 
   const navigation = [
     { name: 'Overview', icon: LayoutDashboard },
+    { name: 'Resume vs JD Analyzer', icon: Target },
     ...analysisSections.map(({ name, icon }) => ({ name, icon })),
   ];
 
@@ -429,6 +467,44 @@ function App() {
   const activeAnalysisSection = analysisSections.find(
     section => section.name === active,
   );
+
+  const sendChat = () => {
+    const text = chatInput.trim();
+    if (!text) return;
+    setChatMessages(current => [
+      ...current,
+      { role: 'user', text },
+      {
+        role: 'assistant',
+        text: 'An AI career backend is not configured for this chat yet. Connect an assistant webhook to receive live answers; for now, resume analysis and its returned n8n insights remain available in the workspace.',
+      },
+    ]);
+    setChatInput('');
+  };
+
+  const sendLoginOtp = async event => {
+    event.preventDefault();
+    if (!loginValue.trim()) {
+      setLoginStatus(`Enter a valid ${loginMethod === 'email' ? 'Gmail address' : 'phone number'}.`);
+      return;
+    }
+    setLoginStatus('Sending secure login code…');
+    try {
+      const result = loginMethod === 'email'
+        ? await supabase.auth.signInWithOtp({ email: loginValue.trim() })
+        : await supabase.auth.signInWithOtp({ phone: loginValue.trim() });
+      if (result.error) throw result.error;
+      setLoginStatus('Check your email or phone for the login code.');
+    } catch (error) {
+      setLoginStatus(error instanceof Error ? error.message : 'Unable to start login.');
+    }
+  };
+
+  const triggerPageShake = () => {
+    if (pageShake) return;
+    setPageShake(true);
+    window.setTimeout(() => setPageShake(false), 420);
+  };
 
   const handleOpenUpload = () => {
     setActive('Overview');
@@ -515,18 +591,96 @@ function App() {
     }
   };
 
-  return (
-    <div className="app-shell">
+  if (landingPage) {
+    return (
+      <div className={`landing-page ${pageShake ? 'page-shake' : ''}`} onPointerDown={triggerPageShake}>
+        <header className="landing-nav">
+          <Brand />
+          <nav aria-label="Main navigation">
+            <a href="#home">Home</a>
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#about">About</a>
+          </nav>
+          <div className="landing-actions">
+            <button className="theme-toggle" aria-label="Toggle color mode" onClick={() => setDarkMode(value => !value)}>
+              {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button className="login-button" onClick={() => setLoginOpen(true)}>Login</button>
+          </div>
+        </header>
 
+        <main id="home" className={`landing-hero ${darkMode ? 'dark' : ''}`}>
+          <div className="hero-glow hero-glow-one" />
+          <div className="hero-glow hero-glow-two" />
+          <div className="hero-copy">
+            <div className="hero-kicker"><Sparkles size={14} /> AI-POWERED CAREER INTELLIGENCE</div>
+            <h1>Your Career Journey <span>Starts Here.</span></h1>
+            <p>Analyze your resume, uncover skill gaps and navigate your next opportunity with intelligent, actionable career guidance.</p>
+            <div className="hero-buttons">
+              <button className="primary-cta" onClick={() => setLandingPage(false)}>Get Started <ArrowRight size={18} /></button>
+              <button className="secondary-cta" onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })}>Explore Features</button>
+            </div>
+            <div className="trust-row"><CheckCircle2 size={16} /> Secure resume processing <span /> <Zap size={16} /> n8n-powered analysis</div>
+          </div>
+
+          <div className="product-preview" aria-label="CareerPilot dashboard preview">
+            <div className="preview-top"><span /><span /><span /><small>CareerPilot Overview</small></div>
+            <div className="preview-body">
+              <div className="preview-sidebar"><i /><i /><i /><i /></div>
+              <div className="preview-content">
+                <div className="preview-welcome">Career readiness <strong>Live workspace</strong></div>
+                <div className="preview-scores">
+                  <div className="score-ring">78<small>Resume</small></div>
+                  <div><b>Skills match</b><div className="preview-progress"><i /></div><b>Career readiness</b><div className="preview-progress cyan"><i /></div></div>
+                </div>
+                <div className="preview-chart"><i /><i /><i /><i /><i /><i /><i /></div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <section className="feature-strip" id="features">
+          <div><FileText /><h3>Resume intelligence</h3><p>Turn an uploaded PDF into structured, AI-generated insights.</p></div>
+          <div><Target /><h3>Skill gap mapping</h3><p>Understand the capabilities your target roles require.</p></div>
+          <div><Route /><h3>Career roadmap</h3><p>Move from learning goals to measurable career milestones.</p></div>
+        </section>
+        <section className="landing-info" id="how-it-works"><h2>From resume to roadmap</h2><p>Upload securely, run your configured n8n workflow and review actual returned insights in a focused career workspace.</p></section>
+        <section className="landing-info" id="about"><h2>Built for career momentum</h2><p>CareerPilot AI combines resume analysis, placement preparation and continuous learning in one modern workspace.</p></section>
+        {loginOpen && (
+          <div className="login-overlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && setLoginOpen(false)}>
+            <form className="login-modal" onSubmit={sendLoginOtp}>
+              <button type="button" className="login-close" aria-label="Close login" onClick={() => setLoginOpen(false)}><X /></button>
+              <Brand />
+              <h2>Welcome back</h2>
+              <p>Continue securely with a one-time login code.</p>
+              <div className="login-tabs">
+                <button type="button" className={loginMethod === 'email' ? 'active' : ''} onClick={() => { setLoginMethod('email'); setLoginStatus(''); }}>Gmail</button>
+                <button type="button" className={loginMethod === 'phone' ? 'active' : ''} onClick={() => { setLoginMethod('phone'); setLoginStatus(''); }}>Phone</button>
+              </div>
+              <label>{loginMethod === 'email' ? 'Gmail address' : 'Phone number'}</label>
+              <input
+                type={loginMethod === 'email' ? 'email' : 'tel'}
+                value={loginValue}
+                onChange={event => setLoginValue(event.target.value)}
+                placeholder={loginMethod === 'email' ? 'you@gmail.com' : '+1 555 000 0000'}
+              />
+              <button className="login-submit" type="submit">Send login code <ArrowRight /></button>
+              {loginStatus && <div className="login-status">{loginStatus}</div>}
+            </form>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`app-shell ${darkMode ? 'dark-theme' : ''}`}>
       {/* SIDEBAR */}
       <aside className={`sidebar ${menuOpen ? 'show' : ''}`}>
 
         <div className="brand">
-          <div className="brand-icon"><GraduationCap /></div>
-          <div>
-            <h2>CareerPilot<span> AI</span></h2>
-            <small>YOUR CAREER COMPANION</small>
-          </div>
+          <Brand />
           <button className="close-menu" onClick={() => setMenuOpen(false)}>
             <X />
           </button>
@@ -833,8 +987,44 @@ function App() {
 
           </>}
 
-          {active !== 'Overview' && (
+          {active === 'Resume vs JD Analyzer' && <ResumeMatcher />}
+
+          {active !== 'Overview' && active !== 'Resume vs JD Analyzer' && (
             <div className="analysis-page">
+              {['Missing Skills', 'Job Recommendations', 'Learning Resources', 'Career Roadmap'].includes(active) && (
+                <section className="career-tools-panel">
+                  {active === 'Missing Skills' && (
+                    <>
+                      <div className="career-tools-heading"><Target /><div><h2>Missing skills</h2><p>Actual gaps are shown here when the n8n response includes missing_skills or skill_gaps.</p></div></div>
+                      <div className="skills-columns">
+                        <div><h3>Current skills</h3><p>{skills.found ? <ValueView value={skills.value} /> : 'Run resume analysis to extract current skills.'}</p></div>
+                        <div><h3>Required / missing skills</h3><p>{findAnalysisField(analysisData, ['missing_skills','skill_gaps','skills_to_improve']).found ? <ValueView value={findAnalysisField(analysisData, ['missing_skills','skill_gaps','skills_to_improve']).value} /> : 'No missing-skills field returned yet.'}</p></div>
+                      </div>
+                      <div className="resource-links"><a href="https://www.youtube.com/results?search_query=beginner+technical+skills+tutorial" target="_blank" rel="noreferrer">Explore relevant YouTube tutorials <ExternalLink size={13} /></a></div>
+                    </>
+                  )}
+                  {active === 'Job Recommendations' && (
+                    <>
+                      <div className="career-tools-heading"><Briefcase /><div><h2>Job recommendations</h2><p>Roles below come only from the n8n response. Sample cards are used only when no live data is available.</p></div></div>
+                      {jobs.found ? <div className="analysis-field"><ValueView value={jobs.value} /></div> : (
+                        <div className="sample-job"><span>SAMPLE — no live job data available</span><h3>Early-career role matched to your profile</h3><p>Application links and employer details are not invented. Run a resume analysis or connect live job data to populate recommendations.</p></div>
+                      )}
+                    </>
+                  )}
+                  {active === 'Learning Resources' && (
+                    <>
+                      <div className="career-tools-heading"><BookOpen /><div><h2>Learning resources</h2><p>Resources returned by your n8n workflow appear here; external links remain only if provided.</p></div></div>
+                      {findAnalysisField(analysisData, ['learning_resources','course_recommendations','courses','resources']).found ? <div className="analysis-field"><ValueView value={findAnalysisField(analysisData, ['learning_resources','course_recommendations','courses','resources']).value} /></div> : <div className="resource-links"><a href="https://www.youtube.com/" target="_blank" rel="noreferrer">Browse YouTube learning <ExternalLink size={13} /></a><a href="https://www.coursera.org/" target="_blank" rel="noreferrer">Browse Coursera <ExternalLink size={13} /></a></div>}
+                    </>
+                  )}
+                  {active === 'Career Roadmap' && (
+                    <>
+                      <div className="career-tools-heading"><Route /><div><h2>Career roadmap</h2><p>Milestones returned by n8n are shown in the analysis section below.</p></div></div>
+                      <div className="roadmap-timeline"><div><b>Beginner</b><span>Foundations and resume-ready projects</span></div><div><b>Intermediate</b><span>Role-aligned skills and portfolio depth</span></div><div><b>Advanced</b><span>Specialization and placement preparation</span></div></div>
+                    </>
+                  )}
+                </section>
+              )}
               {analysisLoading && (
                 <div className="analysis-notice loading-notice" role="status">
                   <Clock size={18} />
@@ -988,6 +1178,28 @@ function App() {
         </section>
 
       </main>
+      <button className="assistant-fab" aria-label="Open AI career assistant" onClick={() => setChatOpen(value => !value)}>
+        {chatOpen ? <X /> : <MessageCircle />}
+      </button>
+      {chatOpen && (
+        <section className="assistant-chat" aria-label="AI career assistant">
+          <div className="assistant-header"><div><Sparkles size={18} /><strong>CareerPilot Assistant</strong></div><small>Backend status: not configured</small></div>
+          <div className="chat-messages">
+            {chatMessages.map((message, index) => (
+              <div className={`chat-message ${message.role}`} key={index}>{message.text}</div>
+            ))}
+          </div>
+          <div className="chat-suggestions">
+            {['How can I improve my resume?', 'What should I learn next?', 'Which job role suits my skills?'].map(question => (
+              <button key={question} onClick={() => setChatInput(question)}>{question}</button>
+            ))}
+          </div>
+          <div className="chat-compose">
+            <input value={chatInput} onChange={event => setChatInput(event.target.value)} onKeyDown={event => event.key === 'Enter' && sendChat()} placeholder="Ask a career question..." />
+            <button aria-label="Send" onClick={sendChat}><Send size={17} /></button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
