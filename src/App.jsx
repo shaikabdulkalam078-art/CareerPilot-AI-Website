@@ -5,10 +5,9 @@ import {
   Route, Settings, Bell, Search, Upload, Sparkles,
   TrendingUp, CheckCircle2, Menu, X, ArrowRight,
   GraduationCap, Zap, Clock, AlertCircle, ExternalLink,
-  MessageCircle, Send, Moon, Sun, Eye, EyeOff, LogOut
+  MessageCircle, Send, Moon, Sun
 } from 'lucide-react';
 import ResumeMatcher from './ResumeMatcher';
-import { supabase } from './supabaseClient';
 import './App.css';
 
 function Brand({ compact = false }) {
@@ -443,14 +442,6 @@ function App() {
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState('');
   const [analysisResult, setAnalysisResult] = useState(null);
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authView, setAuthView] = useState('login');
-  const [emailValue, setEmailValue] = useState('');
-  const [passwordValue, setPasswordValue] = useState('');
-  const [confirmPasswordValue, setConfirmPasswordValue] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [authStatus, setAuthStatus] = useState('');
 
   useEffect(() => {
     if (!splashVisible) return undefined;
@@ -463,23 +454,6 @@ function App() {
   useEffect(() => {
     localStorage.setItem('careerpilot_theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
-
-  useEffect(() => {
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      setAuthLoading(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthLoading(false);
-    });
-    return () => {
-      mounted = false;
-      data.subscription.unsubscribe();
-    };
-  }, []);
 
   const navigation = [
     { name: 'Overview', icon: LayoutDashboard },
@@ -514,63 +488,6 @@ function App() {
       },
     ]);
     setChatInput('');
-  };
-
-  const registerWithEmail = async event => {
-    event.preventDefault();
-    if (!emailValue.includes('@')) {
-      setAuthStatus('Enter a valid email address.');
-      return;
-    }
-    if (passwordValue.length < 6) {
-      setAuthStatus('Password must be at least 6 characters.');
-      return;
-    }
-    if (passwordValue !== confirmPasswordValue) {
-      setAuthStatus('Passwords do not match.');
-      return;
-    }
-    setAuthStatus('Creating account…');
-    const { error } = await supabase.auth.signUp({
-      email: emailValue.trim(),
-      password: passwordValue,
-    });
-    if (error) {
-      setAuthStatus(error.message);
-      return;
-    }
-    setAuthStatus('Account created. Check your email if confirmation is required.');
-  };
-
-  const loginWithEmail = async event => {
-    event.preventDefault();
-    if (!emailValue.includes('@') || !passwordValue) {
-      setAuthStatus('Enter your email and password.');
-      return;
-    }
-    setAuthStatus('Signing in…');
-    const { error } = await supabase.auth.signInWithPassword({
-      email: emailValue.trim(),
-      password: passwordValue,
-    });
-    if (error) setAuthStatus(error.message);
-  };
-
-  const resetPassword = async event => {
-    event.preventDefault();
-    if (!emailValue.includes('@')) {
-      setAuthStatus('Enter your email address first.');
-      return;
-    }
-    setAuthStatus('Sending password reset email…');
-    const { error } = await supabase.auth.resetPasswordForEmail(emailValue.trim(), {
-      redirectTo: window.location.origin,
-    });
-    setAuthStatus(error ? error.message : 'Password reset email sent.');
-  };
-
-  const logout = async () => {
-    await supabase.auth.signOut();
   };
 
   const handleOpenUpload = () => {
@@ -668,67 +585,6 @@ function App() {
     );
   }
 
-  if (authLoading) {
-    return <div className="auth-loading"><Brand /><div className="auth-loader-ring" /></div>;
-  }
-
-  if (!session) {
-    return (
-      <main className="email-auth-page">
-        <div className="auth-aurora aurora-one" /><div className="auth-aurora aurora-two" />
-        <section className="email-auth-shell">
-          <Brand />
-          <form
-            className="email-auth-card"
-            onSubmit={authView === 'register' ? registerWithEmail : authView === 'forgot' ? resetPassword : loginWithEmail}
-          >
-            <h2>{authView === 'register' ? 'Create your account' : authView === 'forgot' ? 'Reset password' : 'Welcome back'}</h2>
-            <p>
-              {authView === 'register'
-                ? 'Start your CareerPilot workspace.'
-                : authView === 'forgot'
-                  ? 'We’ll email you a secure password reset link.'
-                  : 'Sign in to continue to your dashboard.'}
-            </p>
-            <label>Email address</label>
-            <input type="email" autoComplete="email" value={emailValue} onChange={event => setEmailValue(event.target.value)} placeholder="you@gmail.com" />
-            {authView !== 'forgot' && (
-              <>
-                <label>Password</label>
-                <div className="password-field">
-                  <input type={showPassword ? 'text' : 'password'} autoComplete={authView === 'register' ? 'new-password' : 'current-password'} value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
-                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </>
-            )}
-            {authView === 'register' && (
-              <>
-                <label>Confirm password</label>
-                <input type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPasswordValue} onChange={event => setConfirmPasswordValue(event.target.value)} placeholder="Confirm password" />
-              </>
-            )}
-            {authView === 'login' && (
-              <button type="button" className="auth-text-button forgot-button" onClick={() => { setAuthView('forgot'); setAuthStatus(''); }}>Forgot password?</button>
-            )}
-            <button className="login-submit" type="submit">
-              {authView === 'register' ? 'Create Account' : authView === 'forgot' ? 'Send reset email' : 'Login'} <ArrowRight />
-            </button>
-            {authStatus && <div className="login-status" role="status">{authStatus}</div>}
-            {authView === 'forgot' ? (
-              <button type="button" className="auth-text-button" onClick={() => setAuthView('login')}>Back to <b>Login</b></button>
-            ) : (
-              <button type="button" className="auth-text-button" onClick={() => { setAuthView(authView === 'register' ? 'login' : 'register'); setAuthStatus(''); }}>
-                {authView === 'register' ? <>Already have an account? <b>Login</b></> : <>New to CareerPilot? <b>Create Account</b></>}
-              </button>
-            )}
-          </form>
-        </section>
-      </main>
-    );
-  }
-
   return (
     <div className={`app-shell ${darkMode ? 'dark-theme' : ''}`}>
       {/* SIDEBAR */}
@@ -773,13 +629,10 @@ function App() {
           <button className="nav-item" onClick={() => setActive('Settings')}>
             <Settings size={19} /> Settings
           </button>
-          <button className="nav-item" onClick={logout}>
-            <LogOut size={19} /> Logout
-          </button>
           <div className="user-profile">
             <div className="avatar">S</div>
             <div>
-              <strong>{session?.user?.email || 'Student Account'}</strong>
+              <strong>Student Account</strong>
               <small>CareerPilot Member</small>
             </div>
           </div>
