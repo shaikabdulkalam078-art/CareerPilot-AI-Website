@@ -5,10 +5,9 @@ import {
   Route, Settings, Bell, Search, Upload, Sparkles,
   TrendingUp, CheckCircle2, Menu, X, ArrowRight,
   GraduationCap, Zap, Clock, AlertCircle, ExternalLink,
-  MessageCircle, Send, LogOut
+  MessageCircle, Send
 } from 'lucide-react';
 import ResumeMatcher from './ResumeMatcher';
-import { supabase } from './supabaseClient';
 import './App.css';
 
 function Brand({ compact = false }) {
@@ -31,10 +30,6 @@ function Brand({ compact = false }) {
       <div className="brand-name">CareerPilot <span>AI</span></div>
     </div>
   );
-}
-
-function LoaderScreen() {
-  return <div className="auth-loader-ring" aria-label="Loading" />;
 }
 
 const RESUME_WEBHOOK_URL = import.meta.env.VITE_RESUME_WEBHOOK_URL?.trim() || '';
@@ -433,16 +428,8 @@ function ValueView({ value }) {
 function App() {
   const [active, setActive] = useState('Overview');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [landingPage, setLandingPage] = useState(true);
   const [darkMode] = useState(false);
-  const [splashVisible, setSplashVisible] = useState(() => sessionStorage.getItem('careerpilot_splash_seen') !== 'true');
-  const [authView, setAuthView] = useState('welcome');
-  const [emailValue, setEmailValue] = useState('');
-  const [passwordValue, setPasswordValue] = useState('');
-  const [confirmPasswordValue, setConfirmPasswordValue] = useState('');
-  const [loginStatus, setLoginStatus] = useState('');
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [splashVisible, setSplashVisible] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -455,29 +442,9 @@ function App() {
   const [analysisResult, setAnalysisResult] = useState(null);
 
   useEffect(() => {
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      setAuthLoading(false);
-      setLandingPage(!data.session);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthLoading(false);
-      setLandingPage(!nextSession);
-    });
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
     if (!splashVisible) return undefined;
     const timer = window.setTimeout(() => {
       setSplashVisible(false);
-      sessionStorage.setItem('careerpilot_splash_seen', 'true');
     }, 2600);
     return () => window.clearTimeout(timer);
   }, [splashVisible]);
@@ -515,53 +482,6 @@ function App() {
       },
     ]);
     setChatInput('');
-  };
-
-  const registerWithEmail = async event => {
-    event.preventDefault();
-    if (!emailValue.includes('@') || passwordValue.length < 6) {
-      setLoginStatus('Enter a valid email and a password of at least 6 characters.');
-      return;
-    }
-    if (passwordValue !== confirmPasswordValue) {
-      setLoginStatus('Passwords do not match.');
-      return;
-    }
-    setLoginStatus('Creating account…');
-    try {
-      const { error } = await supabase.auth.signUp({
-        email: emailValue.trim(),
-        password: passwordValue,
-      });
-      if (error) throw error;
-      setLoginStatus('Account created. Check your email if confirmation is required.');
-    } catch (error) {
-      setLoginStatus(error instanceof Error ? error.message : 'Unable to create account.');
-    }
-  };
-
-  const signInWithEmail = async event => {
-    event.preventDefault();
-    if (!emailValue.includes('@') || !passwordValue) {
-      setLoginStatus('Enter an email address and password.');
-      return;
-    }
-    setLoginStatus('Signing in…');
-    try {
-      const result = await supabase.auth.signInWithPassword({
-        email: emailValue.trim(),
-        password: passwordValue,
-      });
-      if (result.error) throw result.error;
-      setPasswordValue('');
-      setLoginStatus('');
-    } catch (error) {
-      setLoginStatus(error instanceof Error ? error.message : 'Unable to sign in.');
-    }
-  };
-
-  const logout = async () => {
-    await supabase.auth.signOut();
   };
 
   const handleOpenUpload = () => {
@@ -649,60 +569,15 @@ function App() {
     }
   };
 
-  if (authLoading) {
-    return <div className="auth-loading"><Brand /><LoaderScreen /></div>;
-  }
-
-  if (landingPage || !session) {
-    return (
-      <div className="email-auth-page">
-        {splashVisible && (
-          <div className="career-splash" aria-label="CareerPilot AI">
-            <div className="splash-rings"><Brand /><div className="splash-orbit" /></div>
-            <div className="splash-name">CareerPilot <span>AI</span></div>
-            <p>Prepare. Match. Grow.</p>
-          </div>
-        )}
-        <div className="auth-aurora aurora-one" /><div className="auth-aurora aurora-two" />
-        <div className="email-auth-shell">
-          <Brand />
-          {authView === 'welcome' ? (
-            <section className="welcome-auth-card">
-              <div className="welcome-pulse"><Brand /></div>
-              <p className="hero-kicker">WELCOME TO YOUR AI CAREER COPILOT</p>
-              <h1>Move your career<br /><span>forward.</span></h1>
-              <p>AI resume insights, job matching and a practical roadmap built around your goals.</p>
-              <button className="login-submit" onClick={() => { setAuthView('register'); setLoginStatus(''); }}>Get Started <ArrowRight /></button>
-              <button className="auth-text-button" onClick={() => { setAuthView('login'); setLoginStatus(''); }}>Already have an account? <b>Login</b></button>
-            </section>
-          ) : (
-            <form className="email-auth-card" onSubmit={authView === 'register' ? registerWithEmail : signInWithEmail}>
-              <h2>{authView === 'register' ? 'Create your account' : 'Welcome back'}</h2>
-              <p>{authView === 'register' ? 'Start building your CareerPilot workspace.' : 'Sign in to continue to your dashboard.'}</p>
-              <label>Email address</label>
-              <input type="email" autoComplete="email" value={emailValue} onChange={event => setEmailValue(event.target.value)} placeholder="you@gmail.com" />
-              <label>Password</label>
-              <input type="password" autoComplete={authView === 'register' ? 'new-password' : 'current-password'} value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
-              {authView === 'register' && (
-                <>
-                  <label>Confirm password</label>
-                  <input type="password" autoComplete="new-password" value={confirmPasswordValue} onChange={event => setConfirmPasswordValue(event.target.value)} placeholder="Confirm password" />
-                </>
-              )}
-              <button className="login-submit" type="submit">{authView === 'register' ? 'Create Account' : 'Login'} <ArrowRight /></button>
-              {loginStatus && <div className="login-status">{loginStatus}</div>}
-              <button type="button" className="auth-text-button" onClick={() => { setAuthView(authView === 'register' ? 'login' : 'register'); setLoginStatus(''); }}>
-                {authView === 'register' ? <>Already have an account? <b>Login</b></> : <>New to CareerPilot? <b>Create Account</b></>}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`app-shell ${darkMode ? 'dark-theme' : ''}`}>
+      {splashVisible && (
+        <div className="career-splash" aria-label="CareerPilot AI">
+          <div className="splash-rings"><Brand /><div className="splash-orbit" /></div>
+          <div className="splash-name">CareerPilot <span>AI</span></div>
+          <p>Prepare. Match. Grow.</p>
+        </div>
+      )}
       {/* SIDEBAR */}
       <aside className={`sidebar ${menuOpen ? 'show' : ''}`}>
 
@@ -745,14 +620,10 @@ function App() {
           <button className="nav-item" onClick={() => setActive('Settings')}>
             <Settings size={19} /> Settings
           </button>
-          <button className="nav-item" onClick={logout}>
-            <LogOut size={19} /> Logout
-          </button>
-
           <div className="user-profile">
             <div className="avatar">S</div>
             <div>
-              <strong>{session?.user?.email || 'Student Account'}</strong>
+              <strong>Student Account</strong>
               <small>CareerPilot Member</small>
             </div>
           </div>
