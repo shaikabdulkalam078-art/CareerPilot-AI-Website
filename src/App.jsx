@@ -434,7 +434,8 @@ function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [splashVisible, setSplashVisible] = useState(() => sessionStorage.getItem('careerpilot_splash_seen') !== 'true');
   const [authStep, setAuthStep] = useState('phone');
-  const [loginValue, setLoginValue] = useState('');
+  const [phoneValue, setPhoneValue] = useState('');
+  const [emailValue, setEmailValue] = useState('');
   const [otpValue, setOtpValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
   const [loginStatus, setLoginStatus] = useState('');
@@ -497,13 +498,13 @@ function App() {
 
   const sendLoginOtp = async event => {
     event.preventDefault();
-    if (!loginValue.trim()) {
+    if (!phoneValue.trim()) {
       setLoginStatus('Enter a valid phone number.');
       return;
     }
     setLoginStatus('Sending secure login code…');
     try {
-      const result = await supabase.auth.signInWithOtp({ phone: loginValue.trim() });
+      const result = await supabase.auth.signInWithOtp({ phone: phoneValue.trim() });
       if (result.error) throw result.error;
       setAuthStep('otp');
       setLoginStatus('Enter the one-time code sent to your phone.');
@@ -521,13 +522,11 @@ function App() {
     setLoginStatus('Verifying phone number…');
     try {
       const result = await supabase.auth.verifyOtp({
-        phone: loginValue.trim(),
+        phone: phoneValue.trim(),
         token: otpValue.trim(),
         type: 'sms',
       });
       if (result.error) throw result.error;
-      setLoginValue('');
-      setOtpValue('');
       setAuthStep('gmail');
       setLoginStatus('Phone verified. Continue with your Gmail account.');
     } catch (error) {
@@ -537,14 +536,14 @@ function App() {
 
   const signInWithGmail = async event => {
     event.preventDefault();
-    if (!loginValue.includes('@') || !passwordValue) {
+    if (!emailValue.includes('@') || !passwordValue) {
       setLoginStatus('Enter a Gmail address and password.');
       return;
     }
     setLoginStatus('Signing in…');
     try {
       const result = await supabase.auth.signInWithPassword({
-        email: loginValue.trim(),
+        email: emailValue.trim(),
         password: passwordValue,
       });
       if (result.error) throw result.error;
@@ -725,14 +724,14 @@ function App() {
                   <h2>Verify your phone</h2>
                   <p>We’ll send a secure one-time code to continue.</p>
                   <label>Phone number</label>
-                  <input type="tel" value={loginValue} onChange={event => setLoginValue(event.target.value)} placeholder="+91 98765 43210" />
+                  <input type="tel" value={phoneValue} onChange={event => setPhoneValue(event.target.value)} placeholder="+91 98765 43210" />
                   <button className="login-submit" type="submit">Send OTP <ArrowRight /></button>
                 </>
               )}
               {authStep === 'otp' && (
                 <>
                   <h2>Enter OTP</h2>
-                  <p>Check the verification code sent to {loginValue || 'your phone'}.</p>
+                  <p>Check the verification code sent to {phoneValue || 'your phone'}.</p>
                   <label>One-time password</label>
                   <input className="otp-input" inputMode="numeric" autoComplete="one-time-code" value={otpValue} onChange={event => setOtpValue(event.target.value)} placeholder="6-digit code" />
                   <button className="login-submit" type="submit">Verify phone <ArrowRight /></button>
@@ -744,7 +743,7 @@ function App() {
                   <h2>Continue with Gmail</h2>
                   <p>Finish sign-in with your Gmail address and password.</p>
                   <label>Gmail address</label>
-                  <input type="email" value={loginValue} onChange={event => setLoginValue(event.target.value)} placeholder="you@gmail.com" />
+                  <input type="email" value={emailValue} onChange={event => setEmailValue(event.target.value)} placeholder="you@gmail.com" />
                   <label>Password</label>
                   <input type="password" value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
                   <button className="login-submit" type="submit">Sign in <ArrowRight /></button>
