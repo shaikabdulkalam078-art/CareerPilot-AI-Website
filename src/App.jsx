@@ -5,7 +5,7 @@ import {
   Route, Settings, Bell, Search, Upload, Sparkles,
   TrendingUp, CheckCircle2, Menu, X, ArrowRight,
   GraduationCap, Zap, Clock, AlertCircle, ExternalLink,
-  Moon, Sun, MessageCircle, Send
+  MessageCircle, Send, LogOut
 } from 'lucide-react';
 import ResumeMatcher from './ResumeMatcher';
 import { supabase } from './supabaseClient';
@@ -31,6 +31,10 @@ function Brand({ compact = false }) {
       <div className="brand-name">CareerPilot <span>AI</span></div>
     </div>
   );
+}
+
+function LoaderScreen() {
+  return <div className="auth-loader-ring" aria-label="Loading" />;
 }
 
 const RESUME_WEBHOOK_URL = import.meta.env.VITE_RESUME_WEBHOOK_URL?.trim() || '';
@@ -430,16 +434,15 @@ function App() {
   const [active, setActive] = useState('Overview');
   const [menuOpen, setMenuOpen] = useState(false);
   const [landingPage, setLandingPage] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [darkMode] = useState(false);
   const [splashVisible, setSplashVisible] = useState(() => sessionStorage.getItem('careerpilot_splash_seen') !== 'true');
-  const [authStep, setAuthStep] = useState('phone');
-  const [phoneValue, setPhoneValue] = useState('');
+  const [authView, setAuthView] = useState('welcome');
   const [emailValue, setEmailValue] = useState('');
-  const [otpValue, setOtpValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
+  const [confirmPasswordValue, setConfirmPasswordValue] = useState('');
   const [loginStatus, setLoginStatus] = useState('');
-  const [pageShake, setPageShake] = useState(false);
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -452,11 +455,29 @@ function App() {
   const [analysisResult, setAnalysisResult] = useState(null);
 
   useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      setSession(data.session);
+      setAuthLoading(false);
+      setLandingPage(!data.session);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthLoading(false);
+      setLandingPage(!nextSession);
+    });
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!splashVisible) return undefined;
     const timer = window.setTimeout(() => {
       setSplashVisible(false);
       sessionStorage.setItem('careerpilot_splash_seen', 'true');
-      setLoginOpen(true);
     }, 2600);
     return () => window.clearTimeout(timer);
   }, [splashVisible]);
@@ -496,48 +517,33 @@ function App() {
     setChatInput('');
   };
 
-  const sendLoginOtp = async event => {
+  const registerWithEmail = async event => {
     event.preventDefault();
-    if (!phoneValue.trim()) {
-      setLoginStatus('Enter a valid phone number.');
+    if (!emailValue.includes('@') || passwordValue.length < 6) {
+      setLoginStatus('Enter a valid email and a password of at least 6 characters.');
       return;
     }
-    setLoginStatus('Sending secure login code…');
-    try {
-      const result = await supabase.auth.signInWithOtp({ phone: phoneValue.trim() });
-      if (result.error) throw result.error;
-      setAuthStep('otp');
-      setLoginStatus('Enter the one-time code sent to your phone.');
-    } catch (error) {
-      setLoginStatus(error instanceof Error ? error.message : 'Unable to start login.');
-    }
-  };
-
-  const verifyLoginOtp = async event => {
-    event.preventDefault();
-    if (!otpValue.trim()) {
-      setLoginStatus('Enter the OTP sent to your phone.');
+    if (passwordValue !== confirmPasswordValue) {
+      setLoginStatus('Passwords do not match.');
       return;
     }
-    setLoginStatus('Verifying phone number…');
+    setLoginStatus('Creating account…');
     try {
-      const result = await supabase.auth.verifyOtp({
-        phone: phoneValue.trim(),
-        token: otpValue.trim(),
-        type: 'sms',
+      const { error } = await supabase.auth.signUp({
+        email: emailValue.trim(),
+        password: passwordValue,
       });
-      if (result.error) throw result.error;
-      setAuthStep('gmail');
-      setLoginStatus('Phone verified. Continue with your Gmail account.');
+      if (error) throw error;
+      setLoginStatus('Account created. Check your email if confirmation is required.');
     } catch (error) {
-      setLoginStatus(error instanceof Error ? error.message : 'Unable to verify OTP.');
+      setLoginStatus(error instanceof Error ? error.message : 'Unable to create account.');
     }
   };
 
-  const signInWithGmail = async event => {
+  const signInWithEmail = async event => {
     event.preventDefault();
     if (!emailValue.includes('@') || !passwordValue) {
-      setLoginStatus('Enter a Gmail address and password.');
+      setLoginStatus('Enter an email address and password.');
       return;
     }
     setLoginStatus('Signing in…');
@@ -547,18 +553,15 @@ function App() {
         password: passwordValue,
       });
       if (result.error) throw result.error;
-      setLoginOpen(false);
-      setLandingPage(false);
+      setPasswordValue('');
       setLoginStatus('');
     } catch (error) {
       setLoginStatus(error instanceof Error ? error.message : 'Unable to sign in.');
     }
   };
 
-  const triggerPageShake = () => {
-    if (pageShake) return;
-    setPageShake(true);
-    window.setTimeout(() => setPageShake(false), 420);
+  const logout = async () => {
+    await supabase.auth.signOut();
   };
 
   const handleOpenUpload = () => {
@@ -646,9 +649,13 @@ function App() {
     }
   };
 
-  if (landingPage) {
+  if (authLoading) {
+    return <div className="auth-loading"><Brand /><LoaderScreen /></div>;
+  }
+
+  if (landingPage || !session) {
     return (
-      <div className={`landing-page ${pageShake ? 'page-shake' : ''}`} onPointerDown={triggerPageShake}>
+      <div className="email-auth-page">
         {splashVisible && (
           <div className="career-splash" aria-label="CareerPilot AI">
             <div className="splash-rings"><Brand /><div className="splash-orbit" /></div>
@@ -656,103 +663,40 @@ function App() {
             <p>Prepare. Match. Grow.</p>
           </div>
         )}
-        <header className="landing-nav">
+        <div className="auth-aurora aurora-one" /><div className="auth-aurora aurora-two" />
+        <div className="email-auth-shell">
           <Brand />
-          <nav aria-label="Main navigation">
-            <a href="#home">Home</a>
-            <a href="#features">Features</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#about">About</a>
-          </nav>
-          <div className="landing-actions">
-            <button className="theme-toggle" aria-label="Toggle color mode" onClick={() => setDarkMode(value => !value)}>
-              {darkMode ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <button className="login-button" onClick={() => { setAuthStep('phone'); setLoginStatus(''); setLoginOpen(true); }}>Login</button>
-          </div>
-        </header>
-
-        <main id="home" className={`landing-hero ${darkMode ? 'dark' : ''}`}>
-          <div className="hero-glow hero-glow-one" />
-          <div className="hero-glow hero-glow-two" />
-          <div className="hero-copy">
-            <div className="hero-kicker"><Sparkles size={14} /> AI-POWERED CAREER INTELLIGENCE</div>
-            <h1>Your Career Journey <span>Starts Here.</span></h1>
-            <p>Analyze your resume, uncover skill gaps and navigate your next opportunity with intelligent, actionable career guidance.</p>
-            <div className="hero-buttons">
-              <button className="primary-cta" onClick={() => setLandingPage(false)}>Get Started <ArrowRight size={18} /></button>
-              <button className="secondary-cta" onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })}>Explore Features</button>
-            </div>
-            <div className="trust-row"><CheckCircle2 size={16} /> Secure resume processing <span /> <Zap size={16} /> n8n-powered analysis</div>
-          </div>
-
-          <div className="product-preview" aria-label="CareerPilot dashboard preview">
-            <div className="preview-top"><span /><span /><span /><small>CareerPilot Overview</small></div>
-            <div className="preview-body">
-              <div className="preview-sidebar"><i /><i /><i /><i /></div>
-              <div className="preview-content">
-                <div className="preview-welcome">Career readiness <strong>Live workspace</strong></div>
-                <div className="preview-scores">
-                  <div className="score-ring">78<small>Resume</small></div>
-                  <div><b>Skills match</b><div className="preview-progress"><i /></div><b>Career readiness</b><div className="preview-progress cyan"><i /></div></div>
-                </div>
-                <div className="preview-chart"><i /><i /><i /><i /><i /><i /><i /></div>
-              </div>
-            </div>
-          </div>
-        </main>
-
-        <section className="feature-strip" id="features">
-          <div><FileText /><h3>Resume intelligence</h3><p>Turn an uploaded PDF into structured, AI-generated insights.</p></div>
-          <div><Target /><h3>Skill gap mapping</h3><p>Understand the capabilities your target roles require.</p></div>
-          <div><Route /><h3>Career roadmap</h3><p>Move from learning goals to measurable career milestones.</p></div>
-        </section>
-        <section className="landing-info" id="how-it-works"><h2>From resume to roadmap</h2><p>Upload securely, run your configured n8n workflow and review actual returned insights in a focused career workspace.</p></section>
-        <section className="landing-info" id="about"><h2>Built for career momentum</h2><p>CareerPilot AI combines resume analysis, placement preparation and continuous learning in one modern workspace.</p></section>
-        {loginOpen && (
-          <div className="login-overlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && setLoginOpen(false)}>
-            <form className="login-modal" onSubmit={authStep === 'phone' ? sendLoginOtp : authStep === 'otp' ? verifyLoginOtp : signInWithGmail}>
-              <button type="button" className="login-close" aria-label="Close login" onClick={() => setLoginOpen(false)}><X /></button>
-              <Brand />
-              <div className="auth-progress" aria-label={`Login step ${authStep === 'phone' ? 1 : authStep === 'otp' ? 2 : 3} of 3`}>
-                <i className={authStep === 'phone' || authStep === 'otp' || authStep === 'gmail' ? 'active' : ''} />
-                <i className={authStep === 'otp' || authStep === 'gmail' ? 'active' : ''} />
-                <i className={authStep === 'gmail' ? 'active' : ''} />
-              </div>
-              {authStep === 'phone' && (
+          {authView === 'welcome' ? (
+            <section className="welcome-auth-card">
+              <div className="welcome-pulse"><Brand /></div>
+              <p className="hero-kicker">WELCOME TO YOUR AI CAREER COPILOT</p>
+              <h1>Move your career<br /><span>forward.</span></h1>
+              <p>AI resume insights, job matching and a practical roadmap built around your goals.</p>
+              <button className="login-submit" onClick={() => { setAuthView('register'); setLoginStatus(''); }}>Get Started <ArrowRight /></button>
+              <button className="auth-text-button" onClick={() => { setAuthView('login'); setLoginStatus(''); }}>Already have an account? <b>Login</b></button>
+            </section>
+          ) : (
+            <form className="email-auth-card" onSubmit={authView === 'register' ? registerWithEmail : signInWithEmail}>
+              <h2>{authView === 'register' ? 'Create your account' : 'Welcome back'}</h2>
+              <p>{authView === 'register' ? 'Start building your CareerPilot workspace.' : 'Sign in to continue to your dashboard.'}</p>
+              <label>Email address</label>
+              <input type="email" autoComplete="email" value={emailValue} onChange={event => setEmailValue(event.target.value)} placeholder="you@gmail.com" />
+              <label>Password</label>
+              <input type="password" autoComplete={authView === 'register' ? 'new-password' : 'current-password'} value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
+              {authView === 'register' && (
                 <>
-                  <h2>Verify your phone</h2>
-                  <p>We’ll send a secure one-time code to continue.</p>
-                  <label>Phone number</label>
-                  <input type="tel" value={phoneValue} onChange={event => setPhoneValue(event.target.value)} placeholder="+91 98765 43210" />
-                  <button className="login-submit" type="submit">Send OTP <ArrowRight /></button>
+                  <label>Confirm password</label>
+                  <input type="password" autoComplete="new-password" value={confirmPasswordValue} onChange={event => setConfirmPasswordValue(event.target.value)} placeholder="Confirm password" />
                 </>
               )}
-              {authStep === 'otp' && (
-                <>
-                  <h2>Enter OTP</h2>
-                  <p>Check the verification code sent to {phoneValue || 'your phone'}.</p>
-                  <label>One-time password</label>
-                  <input className="otp-input" inputMode="numeric" autoComplete="one-time-code" value={otpValue} onChange={event => setOtpValue(event.target.value)} placeholder="6-digit code" />
-                  <button className="login-submit" type="submit">Verify phone <ArrowRight /></button>
-                  <button type="button" className="auth-back" onClick={() => { setAuthStep('phone'); setLoginStatus(''); }}>Change phone number</button>
-                </>
-              )}
-              {authStep === 'gmail' && (
-                <>
-                  <h2>Continue with Gmail</h2>
-                  <p>Finish sign-in with your Gmail address and password.</p>
-                  <label>Gmail address</label>
-                  <input type="email" value={emailValue} onChange={event => setEmailValue(event.target.value)} placeholder="you@gmail.com" />
-                  <label>Password</label>
-                  <input type="password" value={passwordValue} onChange={event => setPasswordValue(event.target.value)} placeholder="Enter password" />
-                  <button className="login-submit" type="submit">Sign in <ArrowRight /></button>
-                </>
-              )}
+              <button className="login-submit" type="submit">{authView === 'register' ? 'Create Account' : 'Login'} <ArrowRight /></button>
               {loginStatus && <div className="login-status">{loginStatus}</div>}
+              <button type="button" className="auth-text-button" onClick={() => { setAuthView(authView === 'register' ? 'login' : 'register'); setLoginStatus(''); }}>
+                {authView === 'register' ? <>Already have an account? <b>Login</b></> : <>New to CareerPilot? <b>Create Account</b></>}
+              </button>
             </form>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   }
@@ -801,11 +745,14 @@ function App() {
           <button className="nav-item" onClick={() => setActive('Settings')}>
             <Settings size={19} /> Settings
           </button>
+          <button className="nav-item" onClick={logout}>
+            <LogOut size={19} /> Logout
+          </button>
 
           <div className="user-profile">
             <div className="avatar">S</div>
             <div>
-              <strong>Student Account</strong>
+              <strong>{session?.user?.email || 'Student Account'}</strong>
               <small>CareerPilot Member</small>
             </div>
           </div>
